@@ -10,16 +10,18 @@ import {
 import { timestamps, createdAt } from "./_shared";
 
 /**
- * Application user. Also the anchor for NextAuth. The auth adapter tables below
- * (accounts / auth_sessions / verification_tokens) follow the @auth/drizzle-adapter
- * shape; the game-session table lives in `sessions.ts`.
+ * Application user. Also the anchor for NextAuth. Column names follow
+ * docs/data-model.md (display_name / avatar_url); wiring the NextAuth Drizzle
+ * adapter will map its expected `name`/`image` fields onto these. The auth
+ * adapter tables below (accounts / auth_sessions / verification_tokens) follow
+ * the @auth/drizzle-adapter shape; the game-session table lives in sessions.ts.
  */
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name"),
   email: text("email").notNull().unique(),
+  displayName: text("display_name"),
+  avatarUrl: text("avatar_url"),
   emailVerified: timestamp("email_verified", { withTimezone: true }),
-  image: text("image"),
   ...timestamps,
 });
 

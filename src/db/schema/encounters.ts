@@ -2,26 +2,40 @@ import {
   pgTable,
   uuid,
   text,
+  integer,
+  boolean,
   pgEnum,
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
-import { timestamps } from "./_shared";
+import { timestamps, createdAt } from "./_shared";
 import { campaigns } from "./campaigns";
 import { sessions } from "./sessions";
-import type { CombatState } from "@/lib/types/combat";
+import { users } from "./users";
+import { characters } from "./characters";
+import type {
+  ParticipantCondition,
+  TurnResources,
+} from "@/lib/types/combat";
+
+export const encounterType = pgEnum("encounter_type", [
+  "combat",
+  "social",
+  "exploration",
+  "puzzle",
+  "trap",
+]);
 
 export const encounterStatus = pgEnum("encounter_status", [
   "planned",
   "active",
   "completed",
-  "abandoned",
 ]);
 
 /**
- * A combat (or set-piece) encounter. The live initiative order and combatant
- * state are held in the typed `combatState` JSONB column, written only by the
- * deterministic engine.
+ * An encounter within a campaign. For combat, the live initiative order is the
+ * set of `encounter_participants`; `round` and `turn_index` track whose turn it
+ * is. All combat state is written only by the deterministic engine.
  */
 export const encounters = pgTable(
   "encounters",
@@ -30,18 +44,64 @@ export const encounters = pgTable(
     campaignId: uuid("campaign_id")
       .notNull()
       .references(() => campaigns.id, { onDelete: "cascade" }),
-    /** Optional link to the session where this encounter was run. */
+    /** Null for pre-planned encounters not yet tied to a session. */
     sessionId: uuid("session_id").references(() => sessions.id, {
       onDelete: "set null",
     }),
     name: text("name").notNull(),
-    description: text("description"),
+    type: encounterType("type").notNull().default("combat"),
     status: encounterStatus("status").notNull().default("planned"),
-    combatState: jsonb("combat_state").$type<CombatState>(),
+    description: text("description"),
+    /** Current combat round (combat type only). */
+    round: integer("round"),
+    /** Index into the sorted participants for the active turn. */
+    turnIndex: integer("turn_index"),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
     ...timestamps,
   },
   (t) => [
     index("encounters_campaign_id_idx").on(t.campaignId),
     index("encounters_session_id_idx").on(t.sessionId),
+  ],
+);
+
+/**
+ * A combatant in an encounter: a character with its rolled initiative, resolved
+ * turn order, live conditions, and per-turn action economy.
+ */
+export const encounterParticipants = pgTable(
+  "encounter_participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    encounterId: uuid("encounter_id")
+      .notNull()
+      .references(() => encounters.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    initiative: integer("initiative"),
+    /** DEX modifier, used for initiative tiebreaking. */
+    initiativeModifier: integer("initiative_modifier").notNull().default(0),
+    /** Overrides the character sheet's HP for this encounter, if set. */
+    hpOverride: integer("hp_override"),
+    conditions: jsonb("conditions")
+      .$type<ParticipantCondition[]>()
+      .notNull()
+      .default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    isSurprised: boolean("is_surprised").notNull().default(false),
+    /** Resolved turn order (ascending). */
+    sortOrder: integer("sort_order").notNull().default(0),
+    turnResources: jsonb("turn_resources").$type<TurnResources>(),
+    ...createdAt,
+  },
+  (t) => [
+    index("encounter_participants_encounter_id_idx").on(t.encounterId),
+    index("encounter_participants_sort_order_idx").on(
+      t.encounterId,
+      t.sortOrder,
+    ),
   ],
 );

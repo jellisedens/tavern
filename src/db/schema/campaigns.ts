@@ -1,13 +1,20 @@
-import { pgTable, uuid, text, pgEnum, index } from "drizzle-orm/pg-core";
-import { timestamps } from "./_shared";
+import {
+  pgTable,
+  uuid,
+  text,
+  integer,
+  timestamp,
+  pgEnum,
+  index,
+  unique,
+} from "drizzle-orm/pg-core";
+import { timestamps, createdAt } from "./_shared";
 import { users } from "./users";
 
 export const campaignStatus = pgEnum("campaign_status", [
-  "planning",
   "active",
   "paused",
   "completed",
-  "archived",
 ]);
 
 /**
@@ -23,7 +30,11 @@ export const campaigns = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     description: text("description"),
-    status: campaignStatus("status").notNull().default("planning"),
+    /** World description / flavor text. */
+    setting: text("setting"),
+    /** Game system; extensibility hook per ADR-005. */
+    ruleset: text("ruleset").notNull().default("5e"),
+    status: campaignStatus("status").notNull().default("active"),
     ...timestamps,
   },
   (t) => [index("campaigns_owner_id_idx").on(t.ownerId)],
@@ -32,7 +43,11 @@ export const campaigns = pgTable(
 /**
  * Membership join: users who can access a campaign, with a role.
  */
-export const campaignRole = pgEnum("campaign_role", ["dm", "player", "viewer"]);
+export const campaignRole = pgEnum("campaign_role", [
+  "dm",
+  "player",
+  "spectator",
+]);
 
 export const campaignMembers = pgTable(
   "campaign_members",
@@ -50,5 +65,34 @@ export const campaignMembers = pgTable(
   (t) => [
     index("campaign_members_campaign_id_idx").on(t.campaignId),
     index("campaign_members_user_id_idx").on(t.userId),
+    unique("campaign_members_campaign_user_uq").on(t.campaignId, t.userId),
   ],
+);
+
+/** Role a person joins as when redeeming an invite (never `dm`). */
+export const inviteRole = pgEnum("invite_role", ["player", "spectator"]);
+
+/**
+ * A share code that grants access to a campaign. Created by a DM; redeeming it
+ * creates a `campaign_members` row with the invite's role.
+ */
+export const campaignInvites = pgTable(
+  "campaign_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Short, unique, shareable invite code. */
+    code: text("code").notNull().unique(),
+    role: inviteRole("role").notNull().default("player"),
+    /** Null = unlimited redemptions. */
+    usesRemaining: integer("uses_remaining"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    ...createdAt,
+  },
+  (t) => [index("campaign_invites_campaign_id_idx").on(t.campaignId)],
 );

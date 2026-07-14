@@ -8,7 +8,8 @@ import {
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
-import { createdAt } from "./_shared";
+import { createdAt, source } from "./_shared";
+import type { ClassData } from "@/lib/types/srd";
 
 /**
  * SRD 5.1/5.2 reference content. These tables are global (not campaign-scoped)
@@ -36,26 +37,34 @@ export const spells = pgTable(
     school: magicSchool("school").notNull(),
     castingTime: text("casting_time").notNull(),
     range: text("range").notNull(),
-    components: text("components").notNull(),
+    /** Component tags, e.g. ['V', 'S', 'M']. */
+    components: text("components").array().notNull().default([]),
+    /** Material component description, when components include 'M'. */
+    material: text("material"),
     duration: text("duration").notNull(),
     concentration: boolean("concentration").notNull().default(false),
     ritual: boolean("ritual").notNull().default(false),
     description: text("description").notNull(),
     higherLevels: text("higher_levels"),
+    /** Class slugs that can learn this spell, e.g. ['wizard', 'sorcerer']. */
+    spellClasses: text("spell_classes").array().notNull().default([]),
+    source: source("source").notNull().default("srd"),
     ...createdAt,
   },
   (t) => [index("spells_level_idx").on(t.level)],
 );
 
-export const characterClasses = pgTable("character_classes", {
+/**
+ * Class reference data. `data` carries the full 5e-bits payload (features by
+ * level, proficiencies, subclasses); the multiclass join is `character_classes`.
+ */
+export const classes = pgTable("classes", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
-  hitDie: text("hit_die").notNull(), // e.g. "d10"
-  /** Ability slugs the class is proficient in for saving throws. */
-  savingThrows: jsonb("saving_throws").$type<string[]>().notNull().default([]),
-  primaryAbility: text("primary_ability"),
-  description: text("description"),
+  hitDie: integer("hit_die").notNull(), // e.g. 8 for d8
+  source: source("source").notNull().default("srd"),
+  data: jsonb("data").$type<ClassData>(),
   ...createdAt,
 });
 
@@ -68,6 +77,14 @@ export const conditions = pgTable("conditions", {
 });
 
 export const damageTypes = pgTable("damage_types", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description"),
+  ...createdAt,
+});
+
+export const equipmentProperties = pgTable("equipment_properties", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),

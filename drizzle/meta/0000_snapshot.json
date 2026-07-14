@@ -1,5 +1,5 @@
 {
-  "id": "9f77c7e0-e48f-4545-80f9-1eeb80299d20",
+  "id": "b84bb6d8-1ca6-4065-9ad1-a39e3e85f69e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -184,27 +184,27 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "email": {
           "name": "email",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "email_verified": {
-          "name": "email_verified",
-          "type": "timestamp with time zone",
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "image": {
-          "name": "image",
+        "avatar_url": {
+          "name": "avatar_url",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -274,6 +274,122 @@
         }
       },
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.campaign_invites": {
+      "name": "campaign_invites",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "campaign_id": {
+          "name": "campaign_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "invite_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'player'"
+        },
+        "uses_remaining": {
+          "name": "uses_remaining",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "campaign_invites_campaign_id_idx": {
+          "name": "campaign_invites_campaign_id_idx",
+          "columns": [
+            {
+              "expression": "campaign_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "campaign_invites_campaign_id_campaigns_id_fk": {
+          "name": "campaign_invites_campaign_id_campaigns_id_fk",
+          "tableFrom": "campaign_invites",
+          "tableTo": "campaigns",
+          "columnsFrom": [
+            "campaign_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "campaign_invites_created_by_users_id_fk": {
+          "name": "campaign_invites_created_by_users_id_fk",
+          "tableFrom": "campaign_invites",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "campaign_invites_code_unique": {
+          "name": "campaign_invites_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -385,7 +501,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "campaign_members_campaign_user_uq": {
+          "name": "campaign_members_campaign_user_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "campaign_id",
+            "user_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -419,13 +544,26 @@
           "primaryKey": false,
           "notNull": false
         },
+        "setting": {
+          "name": "setting",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ruleset": {
+          "name": "ruleset",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'5e'"
+        },
         "status": {
           "name": "status",
           "type": "campaign_status",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'planning'"
+          "default": "'active'"
         },
         "created_at": {
           "name": "created_at",
@@ -480,6 +618,197 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.character_classes": {
+      "name": "character_classes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "character_id": {
+          "name": "character_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subclass": {
+          "name": "subclass",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "character_classes_character_id_idx": {
+          "name": "character_classes_character_id_idx",
+          "columns": [
+            {
+              "expression": "character_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "character_classes_character_id_characters_id_fk": {
+          "name": "character_classes_character_id_characters_id_fk",
+          "tableFrom": "character_classes",
+          "tableTo": "characters",
+          "columnsFrom": [
+            "character_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "character_classes_class_id_classes_id_fk": {
+          "name": "character_classes_class_id_classes_id_fk",
+          "tableFrom": "character_classes",
+          "tableTo": "classes",
+          "columnsFrom": [
+            "class_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.character_spells": {
+      "name": "character_spells",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "character_id": {
+          "name": "character_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "spell_id": {
+          "name": "spell_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prepared": {
+          "name": "prepared",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'class'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "character_spells_character_id_idx": {
+          "name": "character_spells_character_id_idx",
+          "columns": [
+            {
+              "expression": "character_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "character_spells_character_id_characters_id_fk": {
+          "name": "character_spells_character_id_characters_id_fk",
+          "tableFrom": "character_spells",
+          "tableTo": "characters",
+          "columnsFrom": [
+            "character_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "character_spells_spell_id_spells_id_fk": {
+          "name": "character_spells_spell_id_spells_id_fk",
+          "tableFrom": "character_spells",
+          "tableTo": "spells",
+          "columnsFrom": [
+            "spell_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.characters": {
       "name": "characters",
       "schema": "",
@@ -495,21 +824,25 @@
           "name": "campaign_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "controller_id": {
-          "name": "controller_id",
+        "created_by": {
+          "name": "created_by",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
-        "kind": {
-          "name": "kind",
-          "type": "character_kind",
-          "typeSchema": "public",
+        "owned_by": {
+          "name": "owned_by",
+          "type": "uuid",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'npc'"
+          "notNull": false
+        },
+        "source_template_id": {
+          "name": "source_template_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "name": {
           "name": "name",
@@ -517,14 +850,32 @@
           "primaryKey": false,
           "notNull": true
         },
-        "race": {
-          "name": "race",
-          "type": "text",
+        "type": {
+          "name": "type",
+          "type": "character_type",
+          "typeSchema": "public",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'npc'"
         },
-        "class_line": {
-          "name": "class_line",
+        "source": {
+          "name": "source",
+          "type": "source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'homebrew'"
+        },
+        "status": {
+          "name": "status",
+          "type": "character_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "srd_index": {
+          "name": "srd_index",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -535,6 +886,47 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "challenge_rating": {
+          "name": "challenge_rating",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hp_max": {
+          "name": "hp_max",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "hp_current": {
+          "name": "hp_current",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "hp_temp": {
+          "name": "hp_temp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "armor_class": {
+          "name": "armor_class",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 10
+        },
+        "speed": {
+          "name": "speed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
         },
         "size": {
           "name": "size",
@@ -550,14 +942,94 @@
           "primaryKey": false,
           "notNull": false
         },
-        "sheet": {
-          "name": "sheet",
+        "ability_scores": {
+          "name": "ability_scores",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
         },
-        "biography": {
-          "name": "biography",
+        "saving_throws": {
+          "name": "saving_throws",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "skills": {
+          "name": "skills",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "senses": {
+          "name": "senses",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "features_traits": {
+          "name": "features_traits",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "actions": {
+          "name": "actions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "legendary_actions": {
+          "name": "legendary_actions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lair_actions": {
+          "name": "lair_actions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "spell_slots": {
+          "name": "spell_slots",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "death_saves": {
+          "name": "death_saves",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "proficiencies": {
+          "name": "proficiencies",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "personality": {
+          "name": "personality",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "portrait_url": {
+          "name": "portrait_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -593,11 +1065,41 @@
           "method": "btree",
           "with": {}
         },
-        "characters_controller_id_idx": {
-          "name": "characters_controller_id_idx",
+        "characters_type_idx": {
+          "name": "characters_type_idx",
           "columns": [
             {
-              "expression": "controller_id",
+              "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "characters_srd_index_idx": {
+          "name": "characters_srd_index_idx",
+          "columns": [
+            {
+              "expression": "srd_index",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "characters_source_idx": {
+          "name": "characters_source_idx",
+          "columns": [
+            {
+              "expression": "source",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -623,12 +1125,38 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "characters_controller_id_users_id_fk": {
-          "name": "characters_controller_id_users_id_fk",
+        "characters_created_by_users_id_fk": {
+          "name": "characters_created_by_users_id_fk",
           "tableFrom": "characters",
           "tableTo": "users",
           "columnsFrom": [
-            "controller_id"
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "characters_owned_by_users_id_fk": {
+          "name": "characters_owned_by_users_id_fk",
+          "tableFrom": "characters",
+          "tableTo": "users",
+          "columnsFrom": [
+            "owned_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "characters_source_template_id_characters_id_fk": {
+          "name": "characters_source_template_id_characters_id_fk",
+          "tableFrom": "characters",
+          "tableTo": "characters",
+          "columnsFrom": [
+            "source_template_id"
           ],
           "columnsTo": [
             "id"
@@ -678,7 +1206,7 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'scheduled'"
+          "default": "'planned'"
         },
         "scheduled_for": {
           "name": "scheduled_for",
@@ -701,6 +1229,19 @@
         "summary": {
           "name": "summary",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary_status": {
+          "name": "summary_status",
+          "type": "content_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -749,6 +1290,175 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "sessions_created_by_users_id_fk": {
+          "name": "sessions_created_by_users_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.encounter_participants": {
+      "name": "encounter_participants",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "encounter_id": {
+          "name": "encounter_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "character_id": {
+          "name": "character_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "initiative": {
+          "name": "initiative",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "initiative_modifier": {
+          "name": "initiative_modifier",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "hp_override": {
+          "name": "hp_override",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conditions": {
+          "name": "conditions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "is_surprised": {
+          "name": "is_surprised",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "turn_resources": {
+          "name": "turn_resources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "encounter_participants_encounter_id_idx": {
+          "name": "encounter_participants_encounter_id_idx",
+          "columns": [
+            {
+              "expression": "encounter_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "encounter_participants_sort_order_idx": {
+          "name": "encounter_participants_sort_order_idx",
+          "columns": [
+            {
+              "expression": "encounter_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sort_order",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "encounter_participants_encounter_id_encounters_id_fk": {
+          "name": "encounter_participants_encounter_id_encounters_id_fk",
+          "tableFrom": "encounter_participants",
+          "tableTo": "encounters",
+          "columnsFrom": [
+            "encounter_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "encounter_participants_character_id_characters_id_fk": {
+          "name": "encounter_participants_character_id_characters_id_fk",
+          "tableFrom": "encounter_participants",
+          "tableTo": "characters",
+          "columnsFrom": [
+            "character_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -786,11 +1496,13 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
+        "type": {
+          "name": "type",
+          "type": "encounter_type",
+          "typeSchema": "public",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'combat'"
         },
         "status": {
           "name": "status",
@@ -800,9 +1512,27 @@
           "notNull": true,
           "default": "'planned'"
         },
-        "combat_state": {
-          "name": "combat_state",
-          "type": "jsonb",
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "turn_index": {
+          "name": "turn_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -879,6 +1609,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "encounters_created_by_users_id_fk": {
+          "name": "encounters_created_by_users_id_fk",
+          "tableFrom": "encounters",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -910,29 +1653,26 @@
           "primaryKey": false,
           "notNull": true
         },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rank": {
           "name": "rank",
-          "type": "faction_rank",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'member'"
-        },
-        "notes": {
-          "name": "notes",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reputation": {
+          "name": "reputation",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
         "created_at": {
           "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -1028,8 +1768,28 @@
           "primaryKey": false,
           "notNull": true
         },
+        "type": {
+          "name": "type",
+          "type": "faction_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'other'"
+        },
         "description": {
           "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "goals": {
+          "name": "goals",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "alignment": {
+          "name": "alignment",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1047,6 +1807,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'approved'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "embedding": {
           "name": "embedding",
@@ -1112,6 +1878,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "factions_created_by_users_id_fk": {
+          "name": "factions_created_by_users_id_fk",
+          "tableFrom": "factions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1143,9 +1922,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "kind": {
-          "name": "kind",
-          "type": "location_kind",
+        "type": {
+          "name": "type",
+          "type": "location_type",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
@@ -1163,6 +1942,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "tags": {
+          "name": "tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "content_status",
@@ -1170,6 +1961,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'approved'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "embedding": {
           "name": "embedding",
@@ -1222,6 +2019,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "locations_type_idx": {
+          "name": "locations_type_idx",
+          "columns": [
+            {
+              "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1236,6 +2048,32 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "locations_parent_id_locations_id_fk": {
+          "name": "locations_parent_id_locations_id_fk",
+          "tableFrom": "locations",
+          "tableTo": "locations",
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "locations_created_by_users_id_fk": {
+          "name": "locations_created_by_users_id_fk",
+          "tableFrom": "locations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -1262,19 +2100,13 @@
           "primaryKey": false,
           "notNull": true
         },
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category": {
-          "name": "category",
-          "type": "note_category",
+        "type": {
+          "name": "type",
+          "type": "note_type",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'misc'"
+          "default": "'lore'"
         },
         "title": {
           "name": "title",
@@ -1282,23 +2114,18 @@
           "primaryKey": false,
           "notNull": false
         },
-        "body": {
-          "name": "body",
+        "content": {
+          "name": "content",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "entity_type": {
-          "name": "entity_type",
-          "type": "text",
+        "pinned": {
+          "name": "pinned",
+          "type": "boolean",
           "primaryKey": false,
-          "notNull": false
-        },
-        "entity_id": {
-          "name": "entity_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": false
         },
         "status": {
           "name": "status",
@@ -1307,6 +2134,42 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'approved'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "character_id": {
+          "name": "character_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location_id": {
+          "name": "location_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "faction_id": {
+          "name": "faction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encounter_id": {
+          "name": "encounter_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "embedding": {
           "name": "embedding",
@@ -1345,17 +2208,26 @@
           "method": "btree",
           "with": {}
         },
-        "notes_entity_idx": {
-          "name": "notes_entity_idx",
+        "notes_type_idx": {
+          "name": "notes_type_idx",
           "columns": [
             {
-              "expression": "entity_type",
+              "expression": "type",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "notes_created_at_idx": {
+          "name": "notes_created_at_idx",
+          "columns": [
             {
-              "expression": "entity_id",
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1381,12 +2253,77 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "notes_author_id_users_id_fk": {
-          "name": "notes_author_id_users_id_fk",
+        "notes_created_by_users_id_fk": {
+          "name": "notes_created_by_users_id_fk",
           "tableFrom": "notes",
           "tableTo": "users",
           "columnsFrom": [
-            "author_id"
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "notes_session_id_sessions_id_fk": {
+          "name": "notes_session_id_sessions_id_fk",
+          "tableFrom": "notes",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "notes_character_id_characters_id_fk": {
+          "name": "notes_character_id_characters_id_fk",
+          "tableFrom": "notes",
+          "tableTo": "characters",
+          "columnsFrom": [
+            "character_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "notes_location_id_locations_id_fk": {
+          "name": "notes_location_id_locations_id_fk",
+          "tableFrom": "notes",
+          "tableTo": "locations",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "notes_faction_id_factions_id_fk": {
+          "name": "notes_faction_id_factions_id_fk",
+          "tableFrom": "notes",
+          "tableTo": "factions",
+          "columnsFrom": [
+            "faction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "notes_encounter_id_encounters_id_fk": {
+          "name": "notes_encounter_id_encounters_id_fk",
+          "tableFrom": "notes",
+          "tableTo": "encounters",
+          "columnsFrom": [
+            "encounter_id"
           ],
           "columnsTo": [
             "id"
@@ -1401,8 +2338,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.character_classes": {
-      "name": "character_classes",
+    "public.classes": {
+      "name": "classes",
       "schema": "",
       "columns": {
         "id": {
@@ -1426,26 +2363,21 @@
         },
         "hit_die": {
           "name": "hit_die",
-          "type": "text",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
-        "saving_throws": {
-          "name": "saving_throws",
-          "type": "jsonb",
+        "source": {
+          "name": "source",
+          "type": "source",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'[]'::jsonb"
+          "default": "'srd'"
         },
-        "primary_ability": {
-          "name": "primary_ability",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
+        "data": {
+          "name": "data",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -1461,8 +2393,8 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "character_classes_slug_unique": {
-          "name": "character_classes_slug_unique",
+        "classes_slug_unique": {
+          "name": "classes_slug_unique",
           "nullsNotDistinct": false,
           "columns": [
             "slug"
@@ -1579,6 +2511,59 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.equipment_properties": {
+      "name": "equipment_properties",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "equipment_properties_slug_unique": {
+          "name": "equipment_properties_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.spells": {
       "name": "spells",
       "schema": "",
@@ -1629,9 +2614,16 @@
         },
         "components": {
           "name": "components",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "material": {
+          "name": "material",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "duration": {
           "name": "duration",
@@ -1664,6 +2656,21 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "spell_classes": {
+          "name": "spell_classes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "source": {
+          "name": "source",
+          "type": "source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'srd'"
         },
         "created_at": {
           "name": "created_at",
@@ -1722,15 +2729,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "template_id": {
-          "name": "template_id",
+        "item_template_id": {
+          "name": "item_template_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -1754,6 +2755,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "custom_name": {
+          "name": "custom_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "custom_properties": {
+          "name": "custom_properties",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "notes": {
           "name": "notes",
@@ -1792,11 +2805,11 @@
           "method": "btree",
           "with": {}
         },
-        "inventory_items_template_id_idx": {
-          "name": "inventory_items_template_id_idx",
+        "inventory_items_item_template_id_idx": {
+          "name": "inventory_items_item_template_id_idx",
           "columns": [
             {
-              "expression": "template_id",
+              "expression": "item_template_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1822,12 +2835,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "inventory_items_template_id_item_templates_id_fk": {
-          "name": "inventory_items_template_id_item_templates_id_fk",
+        "inventory_items_item_template_id_item_templates_id_fk": {
+          "name": "inventory_items_item_template_id_item_templates_id_fk",
           "tableFrom": "inventory_items",
           "tableTo": "item_templates",
           "columnsFrom": [
-            "template_id"
+            "item_template_id"
           ],
           "columnsTo": [
             "id"
@@ -1859,6 +2872,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "slug": {
           "name": "slug",
           "type": "text",
@@ -1871,9 +2890,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "category": {
-          "name": "category",
-          "type": "item_category",
+        "type": {
+          "name": "type",
+          "type": "item_type",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
@@ -1883,8 +2902,7 @@
           "type": "item_rarity",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'common'"
+          "notNull": false
         },
         "requires_attunement": {
           "name": "requires_attunement",
@@ -1901,7 +2919,7 @@
         },
         "weight": {
           "name": "weight",
-          "type": "integer",
+          "type": "numeric",
           "primaryKey": false,
           "notNull": false
         },
@@ -1916,6 +2934,22 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'homebrew'"
+        },
+        "status": {
+          "name": "status",
+          "type": "content_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'approved'"
         },
         "created_at": {
           "name": "created_at",
@@ -1940,6 +2974,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "item_templates_type_idx": {
+          "name": "item_templates_type_idx",
+          "columns": [
+            {
+              "expression": "type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1954,6 +3003,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "item_templates_created_by_users_id_fk": {
+          "name": "item_templates_created_by_users_id_fk",
+          "tableFrom": "item_templates",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -1986,13 +3048,30 @@
           "primaryKey": false,
           "notNull": false
         },
-        "kind": {
-          "name": "kind",
-          "type": "ai_interaction_kind",
+        "feature": {
+          "name": "feature",
+          "type": "ai_feature",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'chat'"
+          "notNull": true
+        },
+        "prompt": {
+          "name": "prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool_calls": {
+          "name": "tool_calls",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "response": {
+          "name": "response",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "model": {
           "name": "model",
@@ -2000,32 +3079,14 @@
           "primaryKey": false,
           "notNull": true
         },
-        "prompt_ref": {
-          "name": "prompt_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "request": {
-          "name": "request",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "response": {
-          "name": "response",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prompt_tokens": {
-          "name": "prompt_tokens",
+        "tokens_input": {
+          "name": "tokens_input",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
-        "completion_tokens": {
-          "name": "completion_tokens",
+        "tokens_output": {
+          "name": "tokens_output",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -2036,9 +3097,10 @@
           "primaryKey": false,
           "notNull": false
         },
-        "error": {
-          "name": "error",
-          "type": "text",
+        "feedback": {
+          "name": "feedback",
+          "type": "ai_feedback",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": false
         },
@@ -2066,11 +3128,26 @@
           "method": "btree",
           "with": {}
         },
-        "ai_interactions_user_id_idx": {
-          "name": "ai_interactions_user_id_idx",
+        "ai_interactions_feature_idx": {
+          "name": "ai_interactions_feature_idx",
           "columns": [
             {
-              "expression": "user_id",
+              "expression": "feature",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_interactions_created_at_idx": {
+          "name": "ai_interactions_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -2123,8 +3200,16 @@
       "schema": "public",
       "values": [
         "draft",
-        "approved",
-        "archived"
+        "approved"
+      ]
+    },
+    "public.source": {
+      "name": "source",
+      "schema": "public",
+      "values": [
+        "srd",
+        "homebrew",
+        "ai_generated"
       ]
     },
     "public.campaign_role": {
@@ -2133,27 +3218,44 @@
       "values": [
         "dm",
         "player",
-        "viewer"
+        "spectator"
       ]
     },
     "public.campaign_status": {
       "name": "campaign_status",
       "schema": "public",
       "values": [
-        "planning",
         "active",
         "paused",
-        "completed",
-        "archived"
+        "completed"
       ]
     },
-    "public.character_kind": {
-      "name": "character_kind",
+    "public.invite_role": {
+      "name": "invite_role",
+      "schema": "public",
+      "values": [
+        "player",
+        "spectator"
+      ]
+    },
+    "public.character_status": {
+      "name": "character_status",
+      "schema": "public",
+      "values": [
+        "active",
+        "dead",
+        "retired",
+        "draft"
+      ]
+    },
+    "public.character_type": {
+      "name": "character_type",
       "schema": "public",
       "values": [
         "pc",
         "npc",
-        "monster"
+        "monster_template",
+        "monster_instance"
       ]
     },
     "public.creature_size": {
@@ -2172,10 +3274,9 @@
       "name": "session_status",
       "schema": "public",
       "values": [
-        "scheduled",
-        "in_progress",
-        "completed",
-        "cancelled"
+        "planned",
+        "active",
+        "completed"
       ]
     },
     "public.encounter_status": {
@@ -2184,49 +3285,61 @@
       "values": [
         "planned",
         "active",
-        "completed",
-        "abandoned"
+        "completed"
       ]
     },
-    "public.faction_rank": {
-      "name": "faction_rank",
+    "public.encounter_type": {
+      "name": "encounter_type",
       "schema": "public",
       "values": [
-        "leader",
-        "officer",
-        "member",
-        "initiate",
-        "ally",
-        "enemy"
+        "combat",
+        "social",
+        "exploration",
+        "puzzle",
+        "trap"
       ]
     },
-    "public.location_kind": {
-      "name": "location_kind",
+    "public.faction_type": {
+      "name": "faction_type",
       "schema": "public",
       "values": [
+        "guild",
+        "religious_order",
+        "government",
+        "military",
+        "criminal",
+        "noble_house",
+        "other"
+      ]
+    },
+    "public.location_type": {
+      "name": "location_type",
+      "schema": "public",
+      "values": [
+        "world",
+        "plane",
         "continent",
         "region",
         "settlement",
         "district",
         "building",
-        "dungeon",
+        "room",
         "landmark",
-        "plane",
+        "dungeon",
+        "wilderness",
         "other"
       ]
     },
-    "public.note_category": {
-      "name": "note_category",
+    "public.note_type": {
+      "name": "note_type",
       "schema": "public",
       "values": [
+        "session_log",
         "lore",
-        "plot",
-        "npc",
-        "location",
-        "quest",
+        "story_arc",
         "recap",
-        "rules",
-        "misc"
+        "planning",
+        "dm_secret"
       ]
     },
     "public.magic_school": {
@@ -2243,25 +3356,6 @@
         "transmutation"
       ]
     },
-    "public.item_category": {
-      "name": "item_category",
-      "schema": "public",
-      "values": [
-        "weapon",
-        "armor",
-        "shield",
-        "potion",
-        "scroll",
-        "ring",
-        "rod",
-        "staff",
-        "wand",
-        "wondrous_item",
-        "gear",
-        "tool",
-        "treasure"
-      ]
-    },
     "public.item_rarity": {
       "name": "item_rarity",
       "schema": "public",
@@ -2274,15 +3368,43 @@
         "artifact"
       ]
     },
-    "public.ai_interaction_kind": {
-      "name": "ai_interaction_kind",
+    "public.item_type": {
+      "name": "item_type",
       "schema": "public",
       "values": [
-        "chat",
-        "generation",
-        "summarization",
-        "rules_lookup",
-        "tool_call"
+        "weapon",
+        "armor",
+        "shield",
+        "adventuring_gear",
+        "tool",
+        "potion",
+        "scroll",
+        "wand",
+        "rod",
+        "ring",
+        "staff",
+        "wondrous_item",
+        "magic_item",
+        "treasure"
+      ]
+    },
+    "public.ai_feature": {
+      "name": "ai_feature",
+      "schema": "public",
+      "values": [
+        "npc_generation",
+        "rules_qa",
+        "session_recap",
+        "encounter_building",
+        "lore_query"
+      ]
+    },
+    "public.ai_feedback": {
+      "name": "ai_feedback",
+      "schema": "public",
+      "values": [
+        "thumbs_up",
+        "thumbs_down"
       ]
     }
   },

@@ -21,6 +21,11 @@ NextAuth.js · TanStack Query · Tailwind CSS · Vitest
 - `src/lib/validators/` — Zod schemas matching the TS types
 - `src/components/` — React components
 
+## Project docs
+- `docs/product-brief.md` — what Tavern is, who it's for, features, MVP scope
+- `docs/data-model.md` — canonical entity/table reference (source of truth for the schema)
+- `docs/decisions.md` — architecture decision records (ADRs)
+
 ## Architectural principles (never violate)
 1. Game engine (dice, HP, initiative, conditions) is deterministic code, never LLM output
 2. AI reads game state through tool calling — never invents state

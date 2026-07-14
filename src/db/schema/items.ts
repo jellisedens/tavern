@@ -3,28 +3,35 @@ import {
   uuid,
   text,
   integer,
+  numeric,
   boolean,
   pgEnum,
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
-import { timestamps, createdAt } from "./_shared";
+import { timestamps, createdAt, source, contentStatus } from "./_shared";
 import { campaigns } from "./campaigns";
+import { users } from "./users";
 import { characters } from "./characters";
+import type {
+  ItemProperties,
+  CustomItemProperties,
+} from "@/lib/types/items";
 
-export const itemCategory = pgEnum("item_category", [
+export const itemType = pgEnum("item_type", [
   "weapon",
   "armor",
   "shield",
+  "adventuring_gear",
+  "tool",
   "potion",
   "scroll",
-  "ring",
-  "rod",
-  "staff",
   "wand",
+  "rod",
+  "ring",
+  "staff",
   "wondrous_item",
-  "gear",
-  "tool",
+  "magic_item",
   "treasure",
 ]);
 
@@ -38,8 +45,9 @@ export const itemRarity = pgEnum("item_rarity", [
 ]);
 
 /**
- * Reusable item definition (SRD items are global; campaign-created items set
- * `campaignId`). `properties` holds category-specific data (damage dice, AC, etc.).
+ * Reusable item definition (SRD items are global; homebrew items set
+ * `campaignId`). `properties` holds category-specific data (damage dice, AC,
+ * weapon props, etc.). AI-generated items enter as `status: 'draft'`.
  */
 export const itemTemplates = pgTable(
   "item_templates",
@@ -49,24 +57,34 @@ export const itemTemplates = pgTable(
     campaignId: uuid("campaign_id").references(() => campaigns.id, {
       onDelete: "cascade",
     }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** SRD identifier; null for homebrew. */
     slug: text("slug"),
     name: text("name").notNull(),
-    category: itemCategory("category").notNull(),
-    rarity: itemRarity("rarity").notNull().default("common"),
+    type: itemType("type").notNull(),
+    rarity: itemRarity("rarity"),
     requiresAttunement: boolean("requires_attunement").notNull().default(false),
     /** Value in copper pieces. */
     valueCp: integer("value_cp"),
     /** Weight in pounds. */
-    weight: integer("weight"),
+    weight: numeric("weight"),
     description: text("description"),
-    properties: jsonb("properties").$type<Record<string, unknown>>(),
+    properties: jsonb("properties").$type<ItemProperties>(),
+    source: source("source").notNull().default("homebrew"),
+    status: contentStatus("status").notNull().default("approved"),
     ...createdAt,
   },
-  (t) => [index("item_templates_campaign_id_idx").on(t.campaignId)],
+  (t) => [
+    index("item_templates_campaign_id_idx").on(t.campaignId),
+    index("item_templates_type_idx").on(t.type),
+  ],
 );
 
 /**
- * A concrete item instance owned by a character (inventory).
+ * A concrete item instance owned by a character (inventory). `customName` and
+ * `customProperties` capture DM modifications on top of the base template.
  */
 export const inventoryItems = pgTable(
   "inventory_items",
@@ -75,19 +93,22 @@ export const inventoryItems = pgTable(
     characterId: uuid("character_id")
       .notNull()
       .references(() => characters.id, { onDelete: "cascade" }),
-    templateId: uuid("template_id").references(() => itemTemplates.id, {
-      onDelete: "set null",
-    }),
-    /** Overrides template name for one-off / renamed items. */
-    name: text("name"),
+    itemTemplateId: uuid("item_template_id").references(
+      () => itemTemplates.id,
+      { onDelete: "set null" },
+    ),
     quantity: integer("quantity").notNull().default(1),
     equipped: boolean("equipped").notNull().default(false),
     attuned: boolean("attuned").notNull().default(false),
+    /** Overrides the template name, e.g. 'Sting', 'Staff of the Magi'. */
+    customName: text("custom_name"),
+    /** DM overrides on top of the base template. */
+    customProperties: jsonb("custom_properties").$type<CustomItemProperties>(),
     notes: text("notes"),
     ...timestamps,
   },
   (t) => [
     index("inventory_items_character_id_idx").on(t.characterId),
-    index("inventory_items_template_id_idx").on(t.templateId),
+    index("inventory_items_item_template_id_idx").on(t.itemTemplateId),
   ],
 );

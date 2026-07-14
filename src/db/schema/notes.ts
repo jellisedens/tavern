@@ -2,6 +2,7 @@ import {
   pgTable,
   uuid,
   text,
+  boolean,
   pgEnum,
   vector,
   index,
@@ -9,21 +10,25 @@ import {
 import { timestamps, contentStatus } from "./_shared";
 import { campaigns } from "./campaigns";
 import { users } from "./users";
+import { sessions } from "./sessions";
+import { characters } from "./characters";
+import { encounters } from "./encounters";
+import { locations, factions } from "./world-building";
 
-export const noteCategory = pgEnum("note_category", [
+export const noteType = pgEnum("note_type", [
+  "session_log",
   "lore",
-  "plot",
-  "npc",
-  "location",
-  "quest",
+  "story_arc",
   "recap",
-  "rules",
-  "misc",
+  "planning",
+  "dm_secret",
 ]);
 
 /**
- * A free-form campaign note. Part of the RAG knowledge base via `embedding`.
- * The optional `entityType` / `entityId` pair loosely links a note to any row.
+ * Unified campaign note: session logs, lore, story arcs, recaps, planning, and
+ * DM secrets are all rows here. A note may link to several entities at once via
+ * the nullable FKs below. `dm_secret` notes are visible only to DM-role members.
+ * Part of the RAG knowledge base via `embedding`.
  */
 export const notes = pgTable(
   "notes",
@@ -32,21 +37,38 @@ export const notes = pgTable(
     campaignId: uuid("campaign_id")
       .notNull()
       .references(() => campaigns.id, { onDelete: "cascade" }),
-    authorId: uuid("author_id").references(() => users.id, {
+    type: noteType("type").notNull().default("lore"),
+    title: text("title"),
+    content: text("content").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    status: contentStatus("status").notNull().default("approved"),
+    createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
-    category: noteCategory("category").notNull().default("misc"),
-    title: text("title"),
-    body: text("body").notNull(),
-    /** Loose polymorphic link, e.g. "character" / "location". */
-    entityType: text("entity_type"),
-    entityId: uuid("entity_id"),
-    status: contentStatus("status").notNull().default("approved"),
+
+    // Entity links (nullable FKs) — a note can link to several at once.
+    sessionId: uuid("session_id").references(() => sessions.id, {
+      onDelete: "set null",
+    }),
+    characterId: uuid("character_id").references(() => characters.id, {
+      onDelete: "set null",
+    }),
+    locationId: uuid("location_id").references(() => locations.id, {
+      onDelete: "set null",
+    }),
+    factionId: uuid("faction_id").references(() => factions.id, {
+      onDelete: "set null",
+    }),
+    encounterId: uuid("encounter_id").references(() => encounters.id, {
+      onDelete: "set null",
+    }),
+
     embedding: vector("embedding", { dimensions: 1536 }),
     ...timestamps,
   },
   (t) => [
     index("notes_campaign_id_idx").on(t.campaignId),
-    index("notes_entity_idx").on(t.entityType, t.entityId),
+    index("notes_type_idx").on(t.type),
+    index("notes_created_at_idx").on(t.createdAt),
   ],
 );

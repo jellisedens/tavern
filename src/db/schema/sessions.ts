@@ -7,14 +7,14 @@ import {
   pgEnum,
   index,
 } from "drizzle-orm/pg-core";
-import { timestamps } from "./_shared";
+import { timestamps, contentStatus } from "./_shared";
 import { campaigns } from "./campaigns";
+import { users } from "./users";
 
 export const sessionStatus = pgEnum("session_status", [
-  "scheduled",
-  "in_progress",
+  "planned",
+  "active",
   "completed",
-  "cancelled",
 ]);
 
 /**
@@ -31,12 +31,17 @@ export const sessions = pgTable(
     /** Monotonic session number within the campaign. */
     number: integer("number").notNull(),
     title: text("title"),
-    status: sessionStatus("status").notNull().default("scheduled"),
+    status: sessionStatus("status").notNull().default("planned"),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
-    /** DM prep notes and post-session recap. */
+    /** AI-generated or manual recap. */
     summary: text("summary"),
+    /** Approval state for an AI-generated recap (null for manual summaries). */
+    summaryStatus: contentStatus("summary_status"),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
     ...timestamps,
   },
   (t) => [index("sessions_campaign_id_idx").on(t.campaignId)],

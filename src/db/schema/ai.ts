@@ -11,17 +11,21 @@ import { createdAt } from "./_shared";
 import { campaigns } from "./campaigns";
 import { users } from "./users";
 
-export const aiInteractionKind = pgEnum("ai_interaction_kind", [
-  "chat",
-  "generation",
-  "summarization",
-  "rules_lookup",
-  "tool_call",
+/** Which product feature drove the interaction. */
+export const aiFeature = pgEnum("ai_feature", [
+  "npc_generation",
+  "rules_qa",
+  "session_recap",
+  "encounter_building",
+  "lore_query",
 ]);
 
+export const aiFeedback = pgEnum("ai_feedback", ["thumbs_up", "thumbs_down"]);
+
 /**
- * An audit log of AI interactions. The deterministic engine remains the source of
- * truth; this records prompts, tool calls, and outputs for observability and evals.
+ * An audit log of AI interactions. The deterministic engine remains the source
+ * of truth; this records prompts, tool calls, and outputs for observability and
+ * evals. Scaffolded in Phase 0, populated in Phase 3.
  */
 export const aiInteractions = pgTable(
   "ai_interactions",
@@ -33,23 +37,22 @@ export const aiInteractions = pgTable(
     userId: uuid("user_id").references(() => users.id, {
       onDelete: "set null",
     }),
-    kind: aiInteractionKind("kind").notNull().default("chat"),
+    feature: aiFeature("feature").notNull(),
+    prompt: text("prompt").notNull(),
+    /** Tools invoked during this interaction. */
+    toolCalls: jsonb("tool_calls").$type<Record<string, unknown>>(),
+    response: text("response"),
     model: text("model").notNull(),
-    /** Versioned prompt identifier, e.g. "encounter-recap@3". */
-    promptRef: text("prompt_ref"),
-    /** Full request messages / tool definitions sent to the model. */
-    request: jsonb("request").$type<Record<string, unknown>>(),
-    /** Raw model response including any tool calls. */
-    response: jsonb("response").$type<Record<string, unknown>>(),
-    promptTokens: integer("prompt_tokens"),
-    completionTokens: integer("completion_tokens"),
+    tokensInput: integer("tokens_input"),
+    tokensOutput: integer("tokens_output"),
     /** Latency in milliseconds. */
     latencyMs: integer("latency_ms"),
-    error: text("error"),
+    feedback: aiFeedback("feedback"),
     ...createdAt,
   },
   (t) => [
     index("ai_interactions_campaign_id_idx").on(t.campaignId),
-    index("ai_interactions_user_id_idx").on(t.userId),
+    index("ai_interactions_feature_idx").on(t.feature),
+    index("ai_interactions_created_at_idx").on(t.createdAt),
   ],
 );

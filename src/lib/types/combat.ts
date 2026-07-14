@@ -21,48 +21,33 @@ export const CONDITIONS = [
 
 export type ConditionName = (typeof CONDITIONS)[number];
 
-export interface HitPoints {
-  current: number;
-  max: number;
-  /** Temporary hit points; not restored by healing. */
-  temp: number;
-}
-
+/**
+ * Death-save tracker. JSONB shape for `characters.death_saves` (PCs only).
+ */
 export interface DeathSaves {
   successes: number;
   failures: number;
 }
 
-export interface ActiveCondition {
+/**
+ * A condition applied to an encounter participant, with an optional expiry
+ * marker. JSONB element for `encounter_participants.conditions`, e.g.
+ * `{ name: "stunned", expiresAt: "end_of_next_turn" }`.
+ */
+export interface ParticipantCondition {
   name: ConditionName;
+  /** Free-form expiry marker, e.g. "end_of_next_turn" or a round number. */
+  expiresAt?: string;
   /** Exhaustion uses levels 1–6; other conditions ignore this. */
   level?: number;
-  /** Free-text source, e.g. "Hold Person" or the granting creature id. */
-  source?: string;
 }
 
 /**
- * A single row in the initiative order for an encounter.
+ * Per-turn action economy for a combatant. JSONB shape for
+ * `encounter_participants.turn_resources`.
  */
-export interface InitiativeEntry {
-  /** Stable id for this combatant within the encounter. */
-  id: string;
-  name: string;
-  initiative: number;
-  /** Dexterity used to break initiative ties. */
-  dexTiebreaker: number;
-  isPlayerCharacter: boolean;
-  /** Optional link to a character row when this is a PC. */
-  characterId?: string;
-  hitPoints: HitPoints;
-  armorClass: number;
-  conditions: ActiveCondition[];
-  hasReaction: boolean;
-}
-
-export interface CombatState {
-  round: number;
-  /** Index into the initiative order whose turn it is. */
-  activeIndex: number;
-  order: InitiativeEntry[];
+export interface TurnResources {
+  action: boolean;
+  bonusAction: boolean;
+  reaction: boolean;
 }
