@@ -22,6 +22,9 @@ export const users = pgTable("users", {
   displayName: text("display_name"),
   avatarUrl: text("avatar_url"),
   emailVerified: timestamp("email_verified", { withTimezone: true }),
+  /** Soft-delete marker; users are never hard-deleted, so their campaign
+   * memberships and authored content persist and the account can be reinstated. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   ...timestamps,
 });
 

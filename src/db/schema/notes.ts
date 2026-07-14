@@ -41,7 +41,7 @@ export const notes = pgTable(
     title: text("title"),
     content: text("content").notNull(),
     pinned: boolean("pinned").notNull().default(false),
-    status: contentStatus("status").notNull().default("approved"),
+    status: contentStatus("status").notNull().default("published"),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),

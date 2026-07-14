@@ -1,11 +1,11 @@
-CREATE TYPE "public"."content_status" AS ENUM('draft', 'approved');--> statement-breakpoint
+CREATE TYPE "public"."content_status" AS ENUM('draft', 'published');--> statement-breakpoint
+CREATE TYPE "public"."creature_size" AS ENUM('tiny', 'small', 'medium', 'large', 'huge', 'gargantuan');--> statement-breakpoint
 CREATE TYPE "public"."source" AS ENUM('srd', 'homebrew', 'ai_generated');--> statement-breakpoint
 CREATE TYPE "public"."campaign_role" AS ENUM('dm', 'player', 'spectator');--> statement-breakpoint
 CREATE TYPE "public"."campaign_status" AS ENUM('active', 'paused', 'completed');--> statement-breakpoint
 CREATE TYPE "public"."invite_role" AS ENUM('player', 'spectator');--> statement-breakpoint
-CREATE TYPE "public"."character_status" AS ENUM('active', 'dead', 'retired', 'draft');--> statement-breakpoint
-CREATE TYPE "public"."character_type" AS ENUM('pc', 'npc', 'monster_template', 'monster_instance');--> statement-breakpoint
-CREATE TYPE "public"."creature_size" AS ENUM('tiny', 'small', 'medium', 'large', 'huge', 'gargantuan');--> statement-breakpoint
+CREATE TYPE "public"."character_lifecycle" AS ENUM('active', 'dead', 'retired');--> statement-breakpoint
+CREATE TYPE "public"."character_type" AS ENUM('pc', 'npc', 'monster_instance');--> statement-breakpoint
 CREATE TYPE "public"."session_status" AS ENUM('planned', 'active', 'completed');--> statement-breakpoint
 CREATE TYPE "public"."encounter_status" AS ENUM('planned', 'active', 'completed');--> statement-breakpoint
 CREATE TYPE "public"."encounter_type" AS ENUM('combat', 'social', 'exploration', 'puzzle', 'trap');--> statement-breakpoint
@@ -45,6 +45,7 @@ CREATE TABLE "users" (
 	"display_name" text,
 	"avatar_url" text,
 	"email_verified" timestamp with time zone,
+	"deleted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_email_unique" UNIQUE("email")
@@ -74,6 +75,7 @@ CREATE TABLE "campaign_members" (
 	"campaign_id" uuid NOT NULL,
 	"user_id" uuid NOT NULL,
 	"role" "campaign_role" DEFAULT 'player' NOT NULL,
+	"is_admin" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "campaign_members_campaign_user_uq" UNIQUE("campaign_id","user_id")
@@ -81,7 +83,6 @@ CREATE TABLE "campaign_members" (
 --> statement-breakpoint
 CREATE TABLE "campaigns" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"owner_id" uuid NOT NULL,
 	"name" text NOT NULL,
 	"description" text,
 	"setting" text,
@@ -97,7 +98,8 @@ CREATE TABLE "character_classes" (
 	"class_id" uuid NOT NULL,
 	"subclass" text,
 	"level" integer DEFAULT 1 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "character_classes_character_class_uq" UNIQUE("character_id","class_id")
 );
 --> statement-breakpoint
 CREATE TABLE "character_spells" (
@@ -106,20 +108,21 @@ CREATE TABLE "character_spells" (
 	"spell_id" uuid NOT NULL,
 	"prepared" boolean DEFAULT false NOT NULL,
 	"source" text DEFAULT 'class' NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "character_spells_character_spell_uq" UNIQUE("character_id","spell_id")
 );
 --> statement-breakpoint
 CREATE TABLE "characters" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"campaign_id" uuid,
+	"campaign_id" uuid NOT NULL,
 	"created_by" uuid,
 	"owned_by" uuid,
 	"source_template_id" uuid,
 	"name" text NOT NULL,
 	"type" character_type DEFAULT 'npc' NOT NULL,
 	"source" "source" DEFAULT 'homebrew' NOT NULL,
-	"status" character_status DEFAULT 'active' NOT NULL,
-	"srd_index" text,
+	"lifecycle" character_lifecycle DEFAULT 'active' NOT NULL,
+	"status" "content_status" DEFAULT 'published' NOT NULL,
 	"level" integer DEFAULT 1 NOT NULL,
 	"challenge_rating" numeric,
 	"hp_max" integer DEFAULT 1 NOT NULL,
@@ -144,6 +147,7 @@ CREATE TABLE "characters" (
 	"personality" jsonb,
 	"description" text,
 	"portrait_url" text,
+	"deleted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -161,7 +165,8 @@ CREATE TABLE "sessions" (
 	"summary_status" "content_status",
 	"created_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "sessions_campaign_number_uq" UNIQUE("campaign_id","number")
 );
 --> statement-breakpoint
 CREATE TABLE "encounter_participants" (
@@ -170,13 +175,13 @@ CREATE TABLE "encounter_participants" (
 	"character_id" uuid NOT NULL,
 	"initiative" integer,
 	"initiative_modifier" integer DEFAULT 0 NOT NULL,
-	"hp_override" integer,
 	"conditions" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"is_active" boolean DEFAULT true NOT NULL,
 	"is_surprised" boolean DEFAULT false NOT NULL,
 	"sort_order" integer DEFAULT 0 NOT NULL,
 	"turn_resources" jsonb,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "encounter_participants_encounter_sort_uq" UNIQUE("encounter_id","sort_order")
 );
 --> statement-breakpoint
 CREATE TABLE "encounters" (
@@ -201,7 +206,8 @@ CREATE TABLE "faction_members" (
 	"role" text,
 	"rank" text,
 	"reputation" integer,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "faction_members_faction_character_uq" UNIQUE("faction_id","character_id")
 );
 --> statement-breakpoint
 CREATE TABLE "factions" (
@@ -213,7 +219,7 @@ CREATE TABLE "factions" (
 	"goals" text,
 	"alignment" text,
 	"headquarters_id" uuid,
-	"status" "content_status" DEFAULT 'approved' NOT NULL,
+	"status" "content_status" DEFAULT 'published' NOT NULL,
 	"created_by" uuid,
 	"embedding" vector(1536),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -229,7 +235,7 @@ CREATE TABLE "locations" (
 	"description" text,
 	"tags" text[],
 	"metadata" jsonb,
-	"status" "content_status" DEFAULT 'approved' NOT NULL,
+	"status" "content_status" DEFAULT 'published' NOT NULL,
 	"created_by" uuid,
 	"embedding" vector(1536),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -243,7 +249,7 @@ CREATE TABLE "notes" (
 	"title" text,
 	"content" text NOT NULL,
 	"pinned" boolean DEFAULT false NOT NULL,
-	"status" "content_status" DEFAULT 'approved' NOT NULL,
+	"status" "content_status" DEFAULT 'published' NOT NULL,
 	"created_by" uuid,
 	"session_id" uuid,
 	"character_id" uuid,
@@ -291,6 +297,30 @@ CREATE TABLE "equipment_properties" (
 	"description" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "equipment_properties_slug_unique" UNIQUE("slug")
+);
+--> statement-breakpoint
+CREATE TABLE "monster_templates" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"slug" text NOT NULL,
+	"name" text NOT NULL,
+	"size" "creature_size" DEFAULT 'medium' NOT NULL,
+	"alignment" text,
+	"challenge_rating" numeric,
+	"hp_max" integer DEFAULT 1 NOT NULL,
+	"armor_class" integer DEFAULT 10 NOT NULL,
+	"speed" integer DEFAULT 30 NOT NULL,
+	"ability_scores" jsonb NOT NULL,
+	"saving_throws" jsonb NOT NULL,
+	"skills" jsonb NOT NULL,
+	"senses" jsonb NOT NULL,
+	"features_traits" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"actions" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"legendary_actions" jsonb,
+	"lair_actions" jsonb,
+	"spell_slots" jsonb,
+	"source" "source" DEFAULT 'srd' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "monster_templates_slug_unique" UNIQUE("slug")
 );
 --> statement-breakpoint
 CREATE TABLE "spells" (
@@ -342,7 +372,7 @@ CREATE TABLE "item_templates" (
 	"description" text,
 	"properties" jsonb,
 	"source" "source" DEFAULT 'homebrew' NOT NULL,
-	"status" "content_status" DEFAULT 'approved' NOT NULL,
+	"status" "content_status" DEFAULT 'published' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -368,7 +398,6 @@ ALTER TABLE "campaign_invites" ADD CONSTRAINT "campaign_invites_campaign_id_camp
 ALTER TABLE "campaign_invites" ADD CONSTRAINT "campaign_invites_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "campaign_members" ADD CONSTRAINT "campaign_members_campaign_id_campaigns_id_fk" FOREIGN KEY ("campaign_id") REFERENCES "public"."campaigns"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "campaign_members" ADD CONSTRAINT "campaign_members_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "campaigns" ADD CONSTRAINT "campaigns_owner_id_users_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "character_classes" ADD CONSTRAINT "character_classes_character_id_characters_id_fk" FOREIGN KEY ("character_id") REFERENCES "public"."characters"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "character_classes" ADD CONSTRAINT "character_classes_class_id_classes_id_fk" FOREIGN KEY ("class_id") REFERENCES "public"."classes"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "character_spells" ADD CONSTRAINT "character_spells_character_id_characters_id_fk" FOREIGN KEY ("character_id") REFERENCES "public"."characters"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -376,7 +405,7 @@ ALTER TABLE "character_spells" ADD CONSTRAINT "character_spells_spell_id_spells_
 ALTER TABLE "characters" ADD CONSTRAINT "characters_campaign_id_campaigns_id_fk" FOREIGN KEY ("campaign_id") REFERENCES "public"."campaigns"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "characters" ADD CONSTRAINT "characters_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "characters" ADD CONSTRAINT "characters_owned_by_users_id_fk" FOREIGN KEY ("owned_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "characters" ADD CONSTRAINT "characters_source_template_id_characters_id_fk" FOREIGN KEY ("source_template_id") REFERENCES "public"."characters"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "characters" ADD CONSTRAINT "characters_source_template_id_monster_templates_id_fk" FOREIGN KEY ("source_template_id") REFERENCES "public"."monster_templates"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_campaign_id_campaigns_id_fk" FOREIGN KEY ("campaign_id") REFERENCES "public"."campaigns"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "encounter_participants" ADD CONSTRAINT "encounter_participants_encounter_id_encounters_id_fk" FOREIGN KEY ("encounter_id") REFERENCES "public"."encounters"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -409,16 +438,14 @@ CREATE INDEX "accounts_user_id_idx" ON "accounts" USING btree ("user_id");--> st
 CREATE INDEX "campaign_invites_campaign_id_idx" ON "campaign_invites" USING btree ("campaign_id");--> statement-breakpoint
 CREATE INDEX "campaign_members_campaign_id_idx" ON "campaign_members" USING btree ("campaign_id");--> statement-breakpoint
 CREATE INDEX "campaign_members_user_id_idx" ON "campaign_members" USING btree ("user_id");--> statement-breakpoint
-CREATE INDEX "campaigns_owner_id_idx" ON "campaigns" USING btree ("owner_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "campaign_members_one_dm_per_campaign_idx" ON "campaign_members" USING btree ("campaign_id") WHERE "campaign_members"."role" = 'dm';--> statement-breakpoint
 CREATE INDEX "character_classes_character_id_idx" ON "character_classes" USING btree ("character_id");--> statement-breakpoint
 CREATE INDEX "character_spells_character_id_idx" ON "character_spells" USING btree ("character_id");--> statement-breakpoint
 CREATE INDEX "characters_campaign_id_idx" ON "characters" USING btree ("campaign_id");--> statement-breakpoint
 CREATE INDEX "characters_type_idx" ON "characters" USING btree ("type");--> statement-breakpoint
-CREATE INDEX "characters_srd_index_idx" ON "characters" USING btree ("srd_index");--> statement-breakpoint
 CREATE INDEX "characters_source_idx" ON "characters" USING btree ("source");--> statement-breakpoint
 CREATE INDEX "sessions_campaign_id_idx" ON "sessions" USING btree ("campaign_id");--> statement-breakpoint
 CREATE INDEX "encounter_participants_encounter_id_idx" ON "encounter_participants" USING btree ("encounter_id");--> statement-breakpoint
-CREATE INDEX "encounter_participants_sort_order_idx" ON "encounter_participants" USING btree ("encounter_id","sort_order");--> statement-breakpoint
 CREATE INDEX "encounters_campaign_id_idx" ON "encounters" USING btree ("campaign_id");--> statement-breakpoint
 CREATE INDEX "encounters_session_id_idx" ON "encounters" USING btree ("session_id");--> statement-breakpoint
 CREATE INDEX "faction_members_faction_id_idx" ON "faction_members" USING btree ("faction_id");--> statement-breakpoint

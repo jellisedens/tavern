@@ -2,9 +2,10 @@
  
 ## Design principles
  
-**Creature unification.** PCs, NPCs, and monsters share a single `characters` table with a
-`type` discriminator. Combat tracker, inventory, and encounter logic all work the same
-regardless of creature type.
+**Creature unification.** PCs, NPCs, and campaign monster **instances** share a single
+`characters` table with a `type` discriminator. Combat tracker, inventory, and encounter logic
+all work the same regardless of creature type. Generic SRD monster stat blocks live separately in
+`monster_templates` (read-only reference) so campaign activity can only ever attach to instances.
  
 **Templates vs. instances.** SRD content (monsters, items, spells) lives as templates. When a
 DM uses one, the system creates an instance. Templates are shared reference data; instances
@@ -23,8 +24,10 @@ their world requires.
 **Unified notes.** Session logs, lore entries, story arcs, and DM secrets are all rows in one
 `notes` table with a `type` field and optional links to related entities.
  
-**Draft status for AI content.** Any AI-generated content (characters, locations, notes) enters
-as `status: draft`. The DM reviews and approves before it becomes canon. (See ADR-009.)
+**Visibility, not approval.** Content carries a `status: draft | published` that defaults to
+`published` (auto-publish). A creator may set `draft` to hide a row — excluded from the world
+map, encounters, and RAG/embedding search — until they publish it. There is no mandatory DM
+approval gate, and AI-generated content is not forced to start as `draft`. (See ADR-009, retired.)
  
 ---
  
@@ -39,6 +42,7 @@ as `status: draft`. The DM reviews and approves before it becomes canon. (See AD
 | email        | text      | unique, from auth provider                  |
 | display_name | text      |                                             |
 | avatar_url   | text?     |                                             |
+| deleted_at   | timestamp?| soft-delete marker; users are never hard-deleted so memberships/authored content persist and the account can be reinstated |
 | created_at   | timestamp | default now()                               |
 | updated_at   | timestamp |                                             |
  
@@ -51,9 +55,11 @@ as `status: draft`. The DM reviews and approves before it becomes canon. (See AD
 | setting     | text?     | world description / flavor text               |
 | ruleset     | text      | default '5e' — extensibility per ADR-005      |
 | status      | enum      | active · paused · completed                   |
-| created_by  | FK users  |                                               |
 | created_at  | timestamp |                                               |
 | updated_at  | timestamp |                                               |
+
+There is no `owner_id`. Ownership is expressed through membership: the creator is seeded as a
+`campaign_members` row with role `dm` and `is_admin = true` (see below).
  
 #### `campaign_members`
 | Column      | Type         | Notes                                    |
@@ -62,9 +68,13 @@ as `status: draft`. The DM reviews and approves before it becomes canon. (See AD
 | campaign_id | FK campaigns |                                           |
 | user_id     | FK users     |                                           |
 | role        | enum         | dm · player · spectator                   |
+| is_admin    | boolean      | default false; orthogonal — a player/spectator may also be admin |
 | joined_at   | timestamp    |                                           |
  
-Unique constraint on (campaign_id, user_id).
+Unique constraint on (campaign_id, user_id). Partial-unique on (campaign_id) where role = 'dm':
+**at most one DM per campaign** (zero allowed — when the sole DM is soft-deleted, an admin
+promotes a replacement). `is_admin` grants elevated access including reassigning the DM; only
+the single `dm` sees `dm_secret` notes.
  
 #### `campaign_invites`
 | Column      | Type         | Notes                                    |
@@ -83,20 +93,22 @@ Unique constraint on (campaign_id, user_id).
 ### Characters and gear
  
 #### `characters`
-The unified creature table. PCs, NPCs, and monsters are all rows here.
+The unified creature table. PCs, NPCs, and campaign monster **instances** are all rows here.
+Generic SRD monster stat blocks live in `monster_templates` (below); a `monster_instance` is a
+DM-crafted campaign creature, optionally seeded from a template.
  
 | Column            | Type         | Notes                                          |
 |-------------------|--------------|------------------------------------------------|
 | id                | UUID PK      |                                                |
-| campaign_id       | FK campaigns?| null for SRD monster templates                 |
-| created_by        | FK users?    | null for SRD seed data                         |
+| campaign_id       | FK campaigns | not null — every character belongs to a campaign |
+| created_by        | FK users?    | null for seed data                             |
 | owned_by          | FK users?    | player who controls this PC; null for NPCs     |
-| source_template_id| FK characters?| if monster_instance, points to its template   |
+| source_template_id| FK monster_templates?| provenance: template a monster_instance was seeded from (copy-on-spawn; never re-read) |
 | name              | text         |                                                |
-| type              | enum         | pc · npc · monster_template · monster_instance |
+| type              | enum         | pc · npc · monster_instance                    |
 | source            | enum         | srd · homebrew · ai_generated                  |
-| status            | enum         | active · dead · retired · draft                |
-| srd_index         | text?        | SRD identifier (e.g. 'aboleth') for templates  |
+| lifecycle         | enum         | active · dead · retired (all types; `dead → active` allowed for revival) |
+| status            | enum         | draft · published — visibility, default published |
 | **Universal stat block (columns)** |              |                              |
 | level             | int          | default 1; CR stored here for monsters         |
 | challenge_rating  | decimal?     | null for PCs; for encounter balancing           |
@@ -124,6 +136,7 @@ The unified creature table. PCs, NPCs, and monsters are all rows here.
 | **Metadata** |                                   |                              |
 | description       | text?        | appearance, backstory, DM notes                |
 | portrait_url      | text?        |                                                |
+| deleted_at        | timestamp?   | soft-delete marker; characters are never hard-deleted (encounter/inventory/faction history is kept) |
 | created_at        | timestamp    |                                                |
 | updated_at        | timestamp    |                                                |
  
@@ -136,6 +149,36 @@ vs. NPC stat block vs. monster card).
 than 5e. JSONB lets the schema stay stable while the app layer validates different shapes per
 ruleset. The tradeoff: you can't do `WHERE strength > 15` in SQL. If this becomes a real query
 need, we add a generated column.
+
+#### `monster_templates` (SRD reference)
+Global, read-only SRD monster stat blocks. A DM crafts a campaign monster by spawning a
+`characters` row (type `monster_instance`) seeded from a template — **copy-on-spawn**: the
+instance owns its stats and edits to the template never propagate. Homebrew/custom monsters are
+instances, not templates, so this table is SRD-only (`slug` is always present and unique). No
+`campaign_id`, `created_by`, or visibility flag — templates are always-published reference data.
+
+| Column            | Type    | Notes                                             |
+|-------------------|---------|---------------------------------------------------|
+| id                | UUID PK |                                                   |
+| slug              | text    | unique, SRD identifier (e.g. 'aboleth')           |
+| name              | text    |                                                   |
+| size              | enum    | tiny · small · medium · large · huge · gargantuan |
+| alignment         | text?   |                                                   |
+| challenge_rating  | decimal?|                                                   |
+| hp_max            | int     |                                                   |
+| armor_class       | int     |                                                   |
+| speed             | int     | base walking speed in feet                        |
+| ability_scores    | jsonb   | seed-relevant stat block (same shapes as `characters`) |
+| saving_throws     | jsonb   |                                                   |
+| skills            | jsonb   |                                                   |
+| senses            | jsonb   |                                                   |
+| features_traits   | jsonb   |                                                   |
+| actions           | jsonb   |                                                   |
+| legendary_actions | jsonb?  |                                                   |
+| lair_actions      | jsonb?  |                                                   |
+| spell_slots       | jsonb?  |                                                   |
+| source            | enum    | srd · homebrew · ai_generated (default srd)       |
+| created_at        | timestamp |                                                 |
  
 #### `classes` (SRD reference)
 | Column     | Type    | Notes                                           |
@@ -158,7 +201,8 @@ need, we add a generated column.
 | level        | int           | levels in this class                     |
  
 A level 5 Fighter / level 3 Wizard has two rows: (fighter, 5) and (wizard, 3).
-Character.level = sum of all character_classes.level.
+Character.level = sum of all character_classes.level. Unique on (character_id, class_id) — a
+character never holds the same class twice.
  
 #### `spells` (SRD reference)
 | Column        | Type    | Notes                                        |
@@ -189,6 +233,8 @@ Character.level = sum of all character_classes.level.
 | spell_id     | FK spells     |                                          |
 | prepared     | boolean       | currently prepared (for prepared casters)|
 | source       | text          | class · racial · feat · item             |
+
+Unique on (character_id, spell_id) — a character never holds the same spell twice.
  
 #### `item_templates` (SRD + homebrew definitions)
 | Column             | Type         | Notes                                  |
@@ -206,7 +252,7 @@ Character.level = sum of all character_classes.level.
 | source             | enum         | srd · homebrew · ai_generated          |
 | campaign_id        | FK campaigns?| null for SRD; set for homebrew         |
 | created_by         | FK users?    | null for SRD                           |
-| status             | enum         | approved · draft                       |
+| status             | enum         | draft · published (default published)  |
 | created_at         | timestamp    |                                        |
  
 #### `inventory_items` (owned instances)
@@ -238,11 +284,13 @@ Character.level = sum of all character_classes.level.
 | started_at     | timestamp?   |                                           |
 | ended_at       | timestamp?   |                                           |
 | summary        | text?        | AI-generated or manual recap              |
-| summary_status | enum?        | draft · approved (for AI recaps)          |
+| summary_status | enum?        | draft · published (for AI recaps)         |
 | created_by     | FK users     |                                           |
 | created_at     | timestamp    |                                           |
 | updated_at     | timestamp    |                                           |
- 
+
+Unique on (campaign_id, session_number).
+
 #### `encounters`
 | Column      | Type         | Notes                                        |
 |-------------|--------------|-----------------------------------------------|
@@ -267,12 +315,16 @@ Character.level = sum of all character_classes.level.
 | character_id        | FK characters |                                        |
 | initiative          | int?          | rolled initiative value                |
 | initiative_modifier | int           | DEX modifier for tiebreaking           |
-| hp_override         | int?          | if HP differs from character sheet     |
 | conditions          | jsonb         | `[{name:'stunned', expires_at:'end_of_next_turn'}]` |
-| is_active           | boolean       | still in combat; default true          |
+| is_active           | boolean       | in the turn rotation; default true. Set false when a combatant dies/flees — kept visible (greyed/skull), skipped when advancing |
 | is_surprised        | boolean       | surprise round; default false          |
-| sort_order          | int           | resolved turn order                    |
+| sort_order          | int           | resolved turn order; unique per encounter |
 | turn_resources      | jsonb?        | `{action:true, bonus_action:false, reaction:false}` |
+
+Live HP is `characters.hp_current` (there is no per-encounter HP override); a character therefore
+can't be in two concurrent active combats. Initiative order: `initiative` desc, then
+`initiative_modifier` desc, then the DM manually resolves remaining ties. `turn_index` on the
+encounter walks active participants only.
  
 ---
  
@@ -289,7 +341,7 @@ Character.level = sum of all character_classes.level.
 | description | text?         |                                              |
 | tags        | text[]?       | freeform tags for filtering                  |
 | metadata    | jsonb?        | population, climate, government, etc.        |
-| status      | enum          | approved · draft                             |
+| status      | enum          | draft · published (default published)        |
 | created_by  | FK users      |                                              |
 | created_at  | timestamp     |                                              |
 | updated_at  | timestamp     |                                              |
@@ -304,7 +356,7 @@ Character.level = sum of all character_classes.level.
 | description | text?        |                                               |
 | goals       | text?        |                                               |
 | alignment   | text?        |                                               |
-| status      | enum         | approved · draft                              |
+| status      | enum         | draft · published                              |
 | created_by  | FK users     |                                               |
 | created_at  | timestamp    |                                               |
 | updated_at  | timestamp    |                                               |
@@ -318,7 +370,9 @@ Character.level = sum of all character_classes.level.
 | role         | text?         | leader, lieutenant, member, ally, enemy  |
 | rank         | text?         | faction-specific rank title              |
 | reputation   | int?          | player reputation score with faction     |
- 
+
+Unique on (faction_id, character_id) — a character holds at most one membership row per faction.
+
 ---
  
 ### Notes (unified)
@@ -332,7 +386,7 @@ Character.level = sum of all character_classes.level.
 | title        | text?        |                                              |
 | content      | text         |                                              |
 | pinned       | boolean      | default false                                |
-| status       | enum         | approved · draft                             |
+| status       | enum         | draft · published                             |
 | created_by   | FK users     |                                              |
 | created_at   | timestamp    |                                              |
 | updated_at   | timestamp    |                                              |
@@ -450,5 +504,6 @@ for RAG semantic search; tsvector indexes on the same for keyword search.
 - Nullable FKs use `?` suffix in this doc.
 - Enums are Postgres enums defined in migrations, mirrored as TypeScript union types.
 - JSONB columns have corresponding TypeScript interfaces validated at the application layer.
-- `status: draft | approved` appears on any entity that AI can generate (ADR-009).
+- `status: draft | published` is a visibility flag (default `published`); a creator may set
+  `draft` to hide a row until they publish it. No approval gate (ADR-009 retired).
 - `source: srd | homebrew | ai_generated` appears on content that can come from multiple origins.

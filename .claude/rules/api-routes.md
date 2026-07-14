@@ -30,5 +30,7 @@ Conventions for Next.js App Router route handlers in Tavern.
   mutate another user's data.
 
 ## AI content
-- AI-generated content is created with `status: 'draft'` and is only exposed as
-  authoritative after an explicit DM approval action.
+- Content is created with `status: 'published'` by default and is immediately
+  visible; a creator may instead set `status: 'draft'` to keep it hidden (excluded
+  from world map, encounters, and RAG) until they publish it. No approval gate
+  (ADR-009 retired).

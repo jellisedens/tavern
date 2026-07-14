@@ -6,6 +6,7 @@ import {
   timestamp,
   pgEnum,
   index,
+  unique,
 } from "drizzle-orm/pg-core";
 import { timestamps, contentStatus } from "./_shared";
 import { campaigns } from "./campaigns";
@@ -44,5 +45,8 @@ export const sessions = pgTable(
     }),
     ...timestamps,
   },
-  (t) => [index("sessions_campaign_id_idx").on(t.campaignId)],
+  (t) => [
+    index("sessions_campaign_id_idx").on(t.campaignId),
+    unique("sessions_campaign_number_uq").on(t.campaignId, t.number),
+  ],
 );

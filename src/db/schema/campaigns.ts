@@ -3,11 +3,14 @@ import {
   uuid,
   text,
   integer,
+  boolean,
   timestamp,
   pgEnum,
   index,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { timestamps, createdAt } from "./_shared";
 import { users } from "./users";
 
@@ -18,27 +21,21 @@ export const campaignStatus = pgEnum("campaign_status", [
 ]);
 
 /**
- * A campaign owned by a DM. Root scope for characters, sessions, encounters,
- * world-building, and notes.
+ * A campaign. Ownership is expressed through membership: the creator is seeded
+ * as a `campaign_members` row with role `dm` and `is_admin = true`. Root scope
+ * for characters, sessions, encounters, world-building, and notes.
  */
-export const campaigns = pgTable(
-  "campaigns",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: uuid("owner_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    description: text("description"),
-    /** World description / flavor text. */
-    setting: text("setting"),
-    /** Game system; extensibility hook per ADR-005. */
-    ruleset: text("ruleset").notNull().default("5e"),
-    status: campaignStatus("status").notNull().default("active"),
-    ...timestamps,
-  },
-  (t) => [index("campaigns_owner_id_idx").on(t.ownerId)],
-);
+export const campaigns = pgTable("campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  description: text("description"),
+  /** World description / flavor text. */
+  setting: text("setting"),
+  /** Game system; extensibility hook per ADR-005. */
+  ruleset: text("ruleset").notNull().default("5e"),
+  status: campaignStatus("status").notNull().default("active"),
+  ...timestamps,
+});
 
 /**
  * Membership join: users who can access a campaign, with a role.
@@ -49,6 +46,12 @@ export const campaignRole = pgEnum("campaign_role", [
   "spectator",
 ]);
 
+/**
+ * A member's access to a campaign. `role` is the play role; `isAdmin` is an
+ * orthogonal capability (a player or spectator may also be an admin) that can
+ * reassign the single `dm`. At most one `dm` per campaign (zero is allowed —
+ * an admin promotes a replacement when the DM is soft-deleted).
+ */
 export const campaignMembers = pgTable(
   "campaign_members",
   {
@@ -60,12 +63,17 @@ export const campaignMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: campaignRole("role").notNull().default("player"),
+    isAdmin: boolean("is_admin").notNull().default(false),
     ...timestamps,
   },
   (t) => [
     index("campaign_members_campaign_id_idx").on(t.campaignId),
     index("campaign_members_user_id_idx").on(t.userId),
     unique("campaign_members_campaign_user_uq").on(t.campaignId, t.userId),
+    // At most one DM per campaign.
+    uniqueIndex("campaign_members_one_dm_per_campaign_idx")
+      .on(t.campaignId)
+      .where(sql`${t.role} = 'dm'`),
   ],
 );
 

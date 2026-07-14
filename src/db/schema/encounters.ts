@@ -7,6 +7,7 @@ import {
   pgEnum,
   jsonb,
   index,
+  unique,
 } from "drizzle-orm/pg-core";
 import { timestamps, createdAt } from "./_shared";
 import { campaigns } from "./campaigns";
@@ -84,8 +85,6 @@ export const encounterParticipants = pgTable(
     initiative: integer("initiative"),
     /** DEX modifier, used for initiative tiebreaking. */
     initiativeModifier: integer("initiative_modifier").notNull().default(0),
-    /** Overrides the character sheet's HP for this encounter, if set. */
-    hpOverride: integer("hp_override"),
     conditions: jsonb("conditions")
       .$type<ParticipantCondition[]>()
       .notNull()
@@ -99,7 +98,8 @@ export const encounterParticipants = pgTable(
   },
   (t) => [
     index("encounter_participants_encounter_id_idx").on(t.encounterId),
-    index("encounter_participants_sort_order_idx").on(
+    // Resolved turn order is unique within an encounter.
+    unique("encounter_participants_encounter_sort_uq").on(
       t.encounterId,
       t.sortOrder,
     ),

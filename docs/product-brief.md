@@ -110,8 +110,9 @@ NPC generation (personality, motivation, stat block), location descriptions,
 plot hooks, name generation, rules Q&A (grounded in SRD via tool call),
 session recap drafts, encounter balancing suggestions. All AI interactions
 go through tool calling — Claude reads game state, never invents it. All
-interactions logged to `ai_interactions` for observability. AI-generated
-content enters the campaign bible as drafts requiring DM approval.
+interactions logged to `ai_interactions` for observability. Content
+auto-publishes; a creator can save any entry as a `draft` to keep it hidden
+from the campaign bible, encounters, and RAG until they publish it.
  
 ### Content library
 SRD monster stat blocks (searchable by CR, type, environment), SRD magic items,

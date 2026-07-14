@@ -3,13 +3,27 @@ import {
   uuid,
   text,
   integer,
+  numeric,
   boolean,
   pgEnum,
   jsonb,
   index,
 } from "drizzle-orm/pg-core";
-import { createdAt, source } from "./_shared";
+import { createdAt, source, creatureSize } from "./_shared";
 import type { ClassData } from "@/lib/types/srd";
+import type {
+  AbilityScores,
+  SavingThrows,
+} from "@/lib/types/ability-scores";
+import type { SkillProficiencies } from "@/lib/types/skills";
+import type {
+  Senses,
+  FeatureTrait,
+  Action,
+  LegendaryAction,
+  LairAction,
+  SpellSlots,
+} from "@/lib/types/character";
 
 /**
  * SRD 5.1/5.2 reference content. These tables are global (not campaign-scoped)
@@ -89,5 +103,39 @@ export const equipmentProperties = pgTable("equipment_properties", {
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   description: text("description"),
+  ...createdAt,
+});
+
+/**
+ * SRD monster reference stat blocks (global, read-only). A DM crafts a campaign
+ * monster by spawning a `characters` row of type `monster_instance` seeded from
+ * one of these; the instance is then the source of truth (copy-on-spawn — edits
+ * here never propagate). Homebrew/custom monsters are instances, not templates,
+ * so this table is SRD-only: `slug` is always present and unique.
+ */
+export const monsterTemplates = pgTable("monster_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  size: creatureSize("size").notNull().default("medium"),
+  alignment: text("alignment"),
+  challengeRating: numeric("challenge_rating"),
+  hpMax: integer("hp_max").notNull().default(1),
+  armorClass: integer("armor_class").notNull().default(10),
+  /** Base walking speed in feet. */
+  speed: integer("speed").notNull().default(30),
+  abilityScores: jsonb("ability_scores").$type<AbilityScores>().notNull(),
+  savingThrows: jsonb("saving_throws").$type<SavingThrows>().notNull(),
+  skills: jsonb("skills").$type<SkillProficiencies>().notNull(),
+  senses: jsonb("senses").$type<Senses>().notNull(),
+  featuresTraits: jsonb("features_traits")
+    .$type<FeatureTrait[]>()
+    .notNull()
+    .default([]),
+  actions: jsonb("actions").$type<Action[]>().notNull().default([]),
+  legendaryActions: jsonb("legendary_actions").$type<LegendaryAction[]>(),
+  lairActions: jsonb("lair_actions").$type<LairAction[]>(),
+  spellSlots: jsonb("spell_slots").$type<SpellSlots>(),
+  source: source("source").notNull().default("srd"),
   ...createdAt,
 });

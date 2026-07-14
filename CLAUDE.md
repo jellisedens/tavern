@@ -38,6 +38,6 @@ NextAuth.js · TanStack Query · Tailwind CSS · Vitest
 - All tables have created_at; mutable tables have updated_at
 - Enums are Postgres enums mirrored as TypeScript union types
 - JSONB columns have matching TypeScript interfaces + Zod validators
-- AI-generated content enters as status: 'draft', requires DM approval
+- Content carries a status: 'draft' | 'published', defaulting to 'published' (auto-publish); a creator may set 'draft' to hide a row from the world map, encounters, and RAG until published. No approval gate (ADR-009 retired)
 - One Drizzle schema file per domain (users, campaigns, characters, etc.)
 - API routes return typed responses; errors use consistent shape

@@ -5,15 +5,22 @@ import {
   integer,
   numeric,
   boolean,
+  timestamp,
   pgEnum,
   jsonb,
   index,
-  type AnyPgColumn,
+  unique,
 } from "drizzle-orm/pg-core";
-import { timestamps, createdAt, source } from "./_shared";
+import {
+  timestamps,
+  createdAt,
+  source,
+  contentStatus,
+  creatureSize,
+} from "./_shared";
 import { campaigns } from "./campaigns";
 import { users } from "./users";
-import { classes, spells } from "./srd";
+import { classes, spells, monsterTemplates } from "./srd";
 import type {
   AbilityScores,
   SavingThrows,
@@ -33,48 +40,42 @@ import type {
 import type { DeathSaves } from "@/lib/types/combat";
 
 /**
- * Creature discriminator. PCs, NPCs, and monsters share this table; monster
- * templates are shared reference stat blocks and monster instances are the
- * campaign-specific copies placed into encounters.
+ * Creature discriminator. PCs, NPCs, and campaign monster instances share this
+ * table. Generic SRD monster stat blocks live in `monster_templates`; a
+ * monster_instance is a DM-crafted campaign creature, optionally seeded from a
+ * template via `sourceTemplateId`.
  */
 export const characterType = pgEnum("character_type", [
   "pc",
   "npc",
-  "monster_template",
   "monster_instance",
 ]);
 
-export const characterStatus = pgEnum("character_status", [
+/**
+ * Lifecycle of a creature, tracked for all character types (a slain monster
+ * instance is retained as `dead`, not deleted). `dead → active` is allowed for
+ * revival. Independent of the `status` visibility flag.
+ */
+export const characterLifecycle = pgEnum("character_lifecycle", [
   "active",
   "dead",
   "retired",
-  "draft",
-]);
-
-export const creatureSize = pgEnum("creature_size", [
-  "tiny",
-  "small",
-  "medium",
-  "large",
-  "huge",
-  "gargantuan",
 ]);
 
 /**
- * The unified creature table: PCs, NPCs, and monsters are all rows here. The
- * universal stat block (HP, AC, speed, level, CR) lives in real columns for
- * fast querying; system-specific data lives in typed JSONB columns validated at
- * the application boundary. See docs/data-model.md.
+ * The unified creature table: PCs, NPCs, and monster instances are all rows
+ * here. The universal stat block (HP, AC, speed, level, CR) lives in real
+ * columns for fast querying; system-specific data lives in typed JSONB columns
+ * validated at the application boundary. See docs/data-model.md.
  */
 export const characters = pgTable(
   "characters",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** Null for SRD monster templates (shared, not campaign-scoped). */
-    campaignId: uuid("campaign_id").references(() => campaigns.id, {
-      onDelete: "cascade",
-    }),
-    /** Author; null for SRD seed data. */
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    /** Author; null for seed data. */
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -82,17 +83,19 @@ export const characters = pgTable(
     ownedBy: uuid("owned_by").references(() => users.id, {
       onDelete: "set null",
     }),
-    /** For a monster_instance, the template it was spawned from. */
+    /** Provenance: the SRD template a monster_instance was seeded from, if any.
+     * Copy-on-spawn — the instance owns its stats and never re-reads this. */
     sourceTemplateId: uuid("source_template_id").references(
-      (): AnyPgColumn => characters.id,
+      () => monsterTemplates.id,
       { onDelete: "set null" },
     ),
     name: text("name").notNull(),
     type: characterType("type").notNull().default("npc"),
     source: source("source").notNull().default("homebrew"),
-    status: characterStatus("status").notNull().default("active"),
-    /** SRD identifier for templates, e.g. 'aboleth'. */
-    srdIndex: text("srd_index"),
+    /** Lifecycle (active/dead/retired). */
+    lifecycle: characterLifecycle("lifecycle").notNull().default("active"),
+    /** Visibility: `draft` hides the character until `published`. */
+    status: contentStatus("status").notNull().default("published"),
 
     // Universal stat block (columns)
     /** Total character level; CR is stored separately for monsters. */
@@ -129,19 +132,21 @@ export const characters = pgTable(
     /** Appearance, backstory, DM notes. */
     description: text("description"),
     portraitUrl: text("portrait_url"),
+    /** Soft-delete marker; characters are never hard-deleted (history is kept). */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
     index("characters_campaign_id_idx").on(t.campaignId),
     index("characters_type_idx").on(t.type),
-    index("characters_srd_index_idx").on(t.srdIndex),
     index("characters_source_idx").on(t.source),
   ],
 );
 
 /**
  * Multiclass join: one row per class a character has levels in. A level 5
- * Fighter / 3 Wizard has two rows; `characters.level` is their sum.
+ * Fighter / 3 Wizard has two rows; `characters.level` is their sum. A character
+ * never holds the same class twice.
  */
 export const characterClasses = pgTable(
   "character_classes",
@@ -158,11 +163,18 @@ export const characterClasses = pgTable(
     level: integer("level").notNull().default(1),
     ...createdAt,
   },
-  (t) => [index("character_classes_character_id_idx").on(t.characterId)],
+  (t) => [
+    index("character_classes_character_id_idx").on(t.characterId),
+    unique("character_classes_character_class_uq").on(
+      t.characterId,
+      t.classId,
+    ),
+  ],
 );
 
 /**
- * Spells known/prepared by a character, referencing the SRD spell list.
+ * Spells known/prepared by a character, referencing the SRD spell list. A
+ * character never holds the same spell twice.
  */
 export const characterSpells = pgTable(
   "character_spells",
@@ -179,5 +191,8 @@ export const characterSpells = pgTable(
     source: text("source").notNull().default("class"),
     ...createdAt,
   },
-  (t) => [index("character_spells_character_id_idx").on(t.characterId)],
+  (t) => [
+    index("character_spells_character_id_idx").on(t.characterId),
+    unique("character_spells_character_spell_uq").on(t.characterId, t.spellId),
+  ],
 );

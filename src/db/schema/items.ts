@@ -73,7 +73,7 @@ export const itemTemplates = pgTable(
     description: text("description"),
     properties: jsonb("properties").$type<ItemProperties>(),
     source: source("source").notNull().default("homebrew"),
-    status: contentStatus("status").notNull().default("approved"),
+    status: contentStatus("status").notNull().default("published"),
     ...createdAt,
   },
   (t) => [

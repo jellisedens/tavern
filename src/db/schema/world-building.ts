@@ -7,6 +7,7 @@ import {
   jsonb,
   vector,
   index,
+  unique,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { timestamps, createdAt, contentStatus } from "./_shared";
@@ -52,7 +53,7 @@ export const locations = pgTable(
     tags: text("tags").array(),
     /** Type-varying reference fields (population, climate, government, etc.). */
     metadata: jsonb("metadata").$type<LocationMetadata>(),
-    status: contentStatus("status").notNull().default("approved"),
+    status: contentStatus("status").notNull().default("published"),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -95,7 +96,7 @@ export const factions = pgTable(
     headquartersId: uuid("headquarters_id").references(() => locations.id, {
       onDelete: "set null",
     }),
-    status: contentStatus("status").notNull().default("approved"),
+    status: contentStatus("status").notNull().default("published"),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -129,5 +130,9 @@ export const factionMembers = pgTable(
   (t) => [
     index("faction_members_faction_id_idx").on(t.factionId),
     index("faction_members_character_id_idx").on(t.characterId),
+    unique("faction_members_faction_character_uq").on(
+      t.factionId,
+      t.characterId,
+    ),
   ],
 );

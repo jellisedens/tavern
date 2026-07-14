@@ -17,8 +17,10 @@ or seed scripts.
   and has a matching Zod validator in `src/lib/validators/`.
 - Foreign keys use `.references(() => other.id, { onDelete: ... })` with an explicit
   delete behavior. Add indexes for every FK you query on.
-- AI-generated rows carry a `status` enum defaulting to `'draft'`; they require DM
-  approval before becoming `'approved'`.
+- Content rows carry a `status` enum of `'draft' | 'published'` defaulting to
+  `'published'` (auto-publish). A creator may set `'draft'` to hide the row from the
+  world map, encounters, and RAG until they publish it. No approval gate (ADR-009
+  retired).
 
 ## Vectors / RAG
 - Embedding columns use `vector("embedding", { dimensions: N })` (pgvector).
